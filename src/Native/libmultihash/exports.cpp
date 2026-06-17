@@ -60,7 +60,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #ifdef _WIN32
 #include "blake2/ref/blake2.h"
 #else
-#include "blake2/sse/blake2.h"
+#include "blake2/ref/blake2.h"
 #endif
 
 #ifdef _WIN32

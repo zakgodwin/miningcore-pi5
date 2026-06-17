@@ -13,7 +13,7 @@ OBJECTS = bcrypt.o blake.o c11.o dcrypt.o fresh.o lane.o \
 	sha3/sph_haval.o sha3/sph_sha2.o sha3/sph_sha2big.o sha3/sm3.o sha3/panama.o \
 	sha3/extra.o sha3/gost_streebog.o sha3/sph_tiger.o sha3/SWIFFTX.o KeccakP-800-reference.o \
 	shavite3.o skein.o x11.o x13.o x15.o x17.o x16r.o x16rv2.o x16s.o x21s.o x22i.o \
-	blake2/sse/blake2s.o blake2/sse/blake2b.o \
+	blake2/ref/blake2s-ref.o blake2/ref/blake2b-ref.o \
 	Lyra2.o Lyra2RE.o Sponge.o geek.o  \
 	heavyhash/heavyhash.o heavyhash/keccak_tiny.o \
 	verthash/tiny_sha3/sha3.o verthash/h2.o \
