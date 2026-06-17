@@ -259,7 +259,7 @@ public class EquihashJob
         return blockHeader.ToBytes();
     }
 
-    private byte[] BuildRawTransactionBuffer()
+    protected byte[] BuildRawTransactionBuffer()
     {
         using(var stream = new MemoryStream())
         {
@@ -273,7 +273,7 @@ public class EquihashJob
         }
     }
 
-    private byte[] SerializeBlock(Span<byte> header, Span<byte> coinbase, Span<byte> solution)
+    protected virtual byte[] SerializeBlock(Span<byte> header, Span<byte> coinbase, Span<byte> solution)
     {
         var transactionCount = (uint) BlockTemplate.Transactions.Length + 1; // +1 for prepended coinbase tx
         var rawTransactionBuffer = BuildRawTransactionBuffer();

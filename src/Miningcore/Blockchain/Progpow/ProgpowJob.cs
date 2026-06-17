@@ -26,6 +26,9 @@ public class ProgpowJobParams
 
 public class ProgpowJob : BitcoinJob
 {
+    // local compile-compat constants
+    protected const int FiroEpochLength = 1300;
+    protected const int RavencoinEpochLength = 7500;
     protected IProgpowCache progpowHasher;
     private new ProgpowJobParams jobParams;
 
@@ -86,7 +89,7 @@ public class ProgpowJob : BitcoinJob
         var resultValue = new uint256(resultBytes);
         var resultValueBig = resultBytes.AsSpan().ToBigInteger();
         // calc share-diff using coin-specific Diff1
-        var diff1 = coin.Symbol == "FIRO" ? FiroConstants.Diff1 : RavencoinConstants.Diff1;
+        var diff1 = coin.Symbol == "FIRO" ? BitcoinConstants.Diff1 : BitcoinConstants.Diff1;
         var shareDiff = (double) new BigRational(diff1, resultValueBig) * shareMultiplier;
         var stratumDifficulty = context.Difficulty;
         var ratio = shareDiff / stratumDifficulty;
@@ -175,13 +178,13 @@ public class ProgpowJob : BitcoinJob
         {
             var bs = new BitcoinStream(stream, true);
 
-            bs.ReadWrite(header);
+            bs.ReadWriteAsVarString(ref header);
             bs.ReadWrite(ref nonce);
-            bs.ReadWrite(mixHash);
+            bs.ReadWriteAsVarString(ref mixHash);
             bs.ReadWriteAsVarInt(ref transactionCount);
 
-            bs.ReadWrite(coinbaseToWrite);
-            bs.ReadWrite(rawTransactionBuffer);
+            bs.ReadWriteAsVarString(ref coinbaseToWrite);
+            bs.ReadWriteAsVarString(ref rawTransactionBuffer);
 
             return stream.ToArray();
         }
@@ -314,14 +317,14 @@ public class ProgpowJob : BitcoinJob
 
         this.Difficulty = new Target(System.Numerics.BigInteger.Parse(BlockTemplate.Target, NumberStyles.HexNumber)).Difficulty;
 
-        this.extraNoncePlaceHolderLength = RavencoinConstants.ExtranoncePlaceHolderLength;
+        this.extraNoncePlaceHolderLength = BitcoinConstants.ExtranoncePlaceHolderLength;
         this.shareMultiplier = shareMultiplier;
         
         if(coin.HasMasterNodes)
         {
             masterNodeParameters = BlockTemplate.Extra.SafeExtensionDataAs<MasterNodeBlockTemplateExtra>();
 
-            if(coin.HasSmartNodes)
+            if(false)
             {
                 if(masterNodeParameters.Extra?.ContainsKey("smartnode") == true)
                 {

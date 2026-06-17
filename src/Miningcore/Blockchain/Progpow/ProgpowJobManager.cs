@@ -39,7 +39,7 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
         if(gbtArgs == null && poolConfig.Extra?.ContainsKey("GBTArgs") == true)
             gbtArgs = Newtonsoft.Json.Linq.JToken.FromObject(poolConfig.Extra["GBTArgs"]);
 
-        // GBTArgs must be wrapped in array for positional params: "params": [{...}]
+        // GBTArgs must be wrapped in array for positional params: "params": [{..}]
         var gbtParams = gbtArgs != null ? new object[] { gbtArgs } : GetBlockTemplateParams();
 
         var result = await rpc.ExecuteAsync<BlockTemplate>(logger,
@@ -51,7 +51,6 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
     private RpcResponse<BlockTemplate> GetBlockTemplateFromJson(string json)
     {
         var result = JsonConvert.DeserializeObject<JsonRpcResponse>(json);
-
         return new RpcResponse<BlockTemplate>(result!.ResultAs<BlockTemplate>());
     }
 
@@ -69,7 +68,6 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
     }
 
     private double ShareMultiplier => coin.ShareMultiplier;
-
 
     protected override void PostChainIdentifyConfigure()
     {
@@ -91,21 +89,21 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
 
             do
             {
-                var blockTemplate = await GetBlockTemplateAsync(ct);
+                var response = await GetBlockTemplateAsync(ct);
+                var blockTemplate = response?.Response;
 
-                if(blockTemplate?.Response != null)
+                if(blockTemplate != null)
                 {
-                    logger.Info(() => "Loading current light cache ...");
+                    logger.Info(() => "Loading current light cache ..");
 
-                    // Extract daemon-provided epoch (Firo provides pprpcepoch since FiroPow starts at activation height, not genesis)
                     int? daemonEpoch = null;
-                    if(blockTemplate.Response.Extra?.TryGetValue("pprpcepoch", out var epochObj) == true && epochObj != null)
+                    if(blockTemplate.Extra?.TryGetValue("pprpcepoch", out var epochObj) == true && epochObj != null)
                     {
                         daemonEpoch = Convert.ToInt32(epochObj);
-                        logger.Info(() => $"Daemon provided epoch {daemonEpoch} for block {blockTemplate.Response.Height}");
+                        logger.Info(() => $"Daemon provided epoch {daemonEpoch} for block {blockTemplate.Height}");
                     }
 
-                    await coin.ProgpowHasher.GetCacheAsync(logger, (int) blockTemplate.Response.Height, ct, daemonEpoch);
+                    await coin.ProgpowHasher.GetCacheAsync(logger, (int) blockTemplate.Height, ct);
 
                     logger.Info(() => "Loaded current light cache");
                     break;
@@ -114,6 +112,7 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
                 logger.Info(() => "Waiting for first valid block template");
             } while(await timer.WaitForNextTickAsync(ct));
         }
+
         await base.PostStartInitAsync(ct);
     }
 
@@ -124,30 +123,28 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
             if(forceUpdate)
                 lastJobRebroadcast = clock.Now;
 
-            var response = string.IsNullOrEmpty(json) ?
-                await GetBlockTemplateAsync(ct) :
-                GetBlockTemplateFromJson(json);
+            var response = string.IsNullOrEmpty(json)
+                ? await GetBlockTemplateAsync(ct)
+                : GetBlockTemplateFromJson(json);
 
-            // may happen if daemon is currently not connected to peers
-            if(response.Error != null)
+            if(response == null || response.Error != null)
             {
-                logger.Warn(() => $"Unable to update job. Daemon responded with: {response.Error.Message} Code {response.Error.Code}");
+                logger.Warn(() => $"Unable to update job. Daemon responded with: {response?.Error?.Message} Code {response?.Error?.Code}");
                 return (false, forceUpdate);
             }
 
             var blockTemplate = response.Response;
             var job = currentJob;
 
-            // Defensive: ensure blockTemplate is not null even when response.Error is null
             if(blockTemplate == null)
             {
-                logger.Warn(() => $"Unable to update job. Daemon returned null block template.");
+                logger.Warn(() => "Unable to update job. Daemon returned null block template.");
                 return (false, forceUpdate);
             }
 
             var isNew = job == null ||
                 (job.BlockTemplate?.PreviousBlockhash != blockTemplate.PreviousBlockhash ||
-                    blockTemplate.Height > job.BlockTemplate?.Height);
+                 blockTemplate.Height > job.BlockTemplate?.Height);
 
             if(isNew)
                 messageBus.NotifyChainHeight(poolConfig.Id, blockTemplate.Height, poolConfig.Template);
@@ -155,11 +152,8 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
             if(isNew || forceUpdate)
             {
                 job = CreateJob();
-
-                // blockTemplate is guaranteed non-null due to check above
                 var blockHeight = blockTemplate.Height;
 
-                // Extract daemon-provided epoch (Firo provides pprpcepoch since FiroPow starts at activation height, not genesis)
                 int? daemonEpoch = null;
                 if(blockTemplate.Extra?.TryGetValue("pprpcepoch", out var epochObj) == true && epochObj != null)
                 {
@@ -167,7 +161,7 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
                     logger.Info(() => $"Using daemon-provided epoch {daemonEpoch} for block {blockHeight}");
                 }
 
-                var progpowHasher = await coin.ProgpowHasher.GetCacheAsync(logger, (int) blockHeight, ct, daemonEpoch);
+                var progpowHasher = await coin.ProgpowHasher.GetCacheAsync(logger, (int) blockTemplate.Height, ct);
 
                 job.Init(blockTemplate, NextJobId(),
                     poolConfig, extraPoolConfig, clusterConfig, clock, poolAddressDestination, network, isPoS,
@@ -180,20 +174,18 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
                     else
                         logger.Info(() => $"Detected new block {blockTemplate.Height}");
 
-                    // update stats
                     BlockchainStats.LastNetworkBlockTime = clock.Now;
                     BlockchainStats.BlockHeight = blockTemplate.Height;
                     BlockchainStats.NetworkDifficulty = job.Difficulty;
                     BlockchainStats.NextNetworkTarget = blockTemplate.Target;
                     BlockchainStats.NextNetworkBits = blockTemplate.Bits;
                 }
-
                 else
                 {
                     if(via != null)
-                        logger.Debug(() => $"Template update {blockTemplate?.Height} [{via}]");
+                        logger.Debug(() => $"Template update {blockTemplate.Height} [{via}]");
                     else
-                        logger.Debug(() => $"Template update {blockTemplate?.Height}");
+                        logger.Debug(() => $"Template update {blockTemplate.Height}");
                 }
 
                 currentJob = job;
@@ -201,12 +193,10 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
 
             return (isNew, forceUpdate);
         }
-
         catch(OperationCanceledException)
         {
             // ignored
         }
-
         catch(Exception ex)
         {
             logger.Error(ex, () => $"Error during {nameof(UpdateJob)}");
@@ -235,9 +225,7 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
         hasLegacyDaemon = extraPoolConfig?.HasLegacyDaemon == true;
 
         if(pc.EnableInternalStratum == true)
-        {
             coin.ProgpowHasher.Setup(3);
-        }
 
         base.Configure(pc, cc);
     }
@@ -247,17 +235,12 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
         Contract.RequiresNonNull(worker);
 
         var context = worker.ContextAs<ProgpowWorkerContext>();
-
-        // assign unique ExtraNonce1 to worker (miner)
         context.ExtraNonce1 = extraNonceProvider.Next();
 
-        // setup response data
-        var responseData = new object[]
+        return new object[]
         {
             context.ExtraNonce1,
         };
-
-        return responseData;
     }
 
     public void PrepareWorkerJob(ProgpowWorkerJob workerJob, out string headerHash)
@@ -286,7 +269,6 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
 
         var context = worker.ContextAs<ProgpowWorkerContext>();
 
-        // extract params
         var workerValue = (submitParams[0] as string)?.Trim();
         var jobId = submitParams[1] as string;
         var nonce = (submitParams[2] as string)?.Substring(2);
@@ -297,7 +279,6 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
             throw new StratumException(StratumError.Other, "missing or invalid workername");
 
         ProgpowWorkerJob job;
-
         lock(context)
         {
             if((job = context.FindJob(jobId)) == null)
@@ -307,11 +288,8 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
         if(job == null)
             throw new StratumException(StratumError.JobNotFound, "job not found");
 
-
-        // validate & process
         var (share, blockHex) = job.ProcessShare(logger, worker, nonce, headerHash, mixHash);
 
-        // enrich share with common data
         share.PoolId = poolConfig.Id;
         share.IpAddress = worker.RemoteEndpoint.Address.ToString();
         share.Miner = context.Miner;
@@ -320,30 +298,21 @@ public class ProgpowJobManager : BitcoinJobManagerBase<ProgpowJob>
         share.Source = clusterConfig.ClusterName;
         share.Created = clock.Now;
 
-        // if block candidate, submit & check if accepted by network
         if(share.IsBlockCandidate)
         {
             logger.Info(() => $"Submitting block {share.BlockHeight} [{share.BlockHash}]");
 
             var acceptResponse = await SubmitBlockAsync(share, blockHex, ct);
-
-            // is it still a block candidate?
             share.IsBlockCandidate = acceptResponse.Accepted;
 
             if(share.IsBlockCandidate)
             {
                 logger.Info(() => $"Daemon accepted block {share.BlockHeight} [{share.BlockHash}] submitted by {context.Miner}");
-
                 OnBlockFound();
-
-                // persist the coinbase transaction-hash to allow the payment processor
-                // to verify later on that the pool has received the reward for the block
                 share.TransactionConfirmationData = acceptResponse.CoinbaseTx;
             }
-
             else
             {
-                // clear fields that no longer apply
                 share.TransactionConfirmationData = null;
             }
         }

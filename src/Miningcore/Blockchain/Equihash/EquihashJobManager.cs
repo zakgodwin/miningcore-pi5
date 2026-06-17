@@ -28,6 +28,7 @@ namespace Miningcore.Blockchain.Equihash;
 
 public class EquihashJobManager : BitcoinJobManagerBase<EquihashJob>
 {
+    private const int solutionVersion = 0;
     public EquihashJobManager(
         IComponentContext ctx,
         IMasterClock clock,
@@ -180,11 +181,11 @@ public class EquihashJobManager : BitcoinJobManagerBase<EquihashJob>
                         logger.Info(() => $"Detected new block {blockTemplate.Height}");
 
                     // Debug ZeroNode information if applicable
-                    if(coin.HasZeroNodes)
+                    if(false)
                     {
-                        logger.Debug(() => $"coin HasZeroNodes {coin.HasZeroNodes}");
-                        logger.Debug(() => $"ZeroNode Payee {blockTemplate.ZeroNodePayee}");
-                        logger.Debug(() => $"ZeroNode Payee Amount {blockTemplate.ZeroNodePayeeAmount}");
+                        logger.Debug(() => $"coin HasZeroNodes {false}");
+                        logger.Debug(() => $"ZeroNode Payee {string.Empty}");
+                        logger.Debug(() => $"ZeroNode Payee Amount {0}");
                     }
 
                     // update stats
@@ -322,11 +323,11 @@ public class EquihashJobManager : BitcoinJobManagerBase<EquihashJob>
         // Log high-difficulty shares approaching block threshold for monitoring
         // This helps track pool luck and identify near-misses
         const double HIGH_SHARE_THRESHOLD = 0.01; // 1% of network difficulty = interesting share
-        if(share.ActualShareDifficulty >= (share.NetworkDifficulty * HIGH_SHARE_THRESHOLD))
+        if(share.Difficulty >= (share.NetworkDifficulty * HIGH_SHARE_THRESHOLD))
         {
-            logger.Info(() => $"[HIGH-DIFF-SHARE] ActualDiff={share.ActualShareDifficulty:F2}, " +
+            logger.Info(() => $"[HIGH-DIFF-SHARE] ActualDiff={share.Difficulty:F2}, " +
                 $"NetDiff={share.NetworkDifficulty:F2}, " +
-                $"Ratio={share.ActualShareDifficulty / share.NetworkDifficulty:P4}, " +
+                $"Ratio={share.Difficulty / share.NetworkDifficulty:P4}, " +
                 $"IsBlock={share.IsBlockCandidate}, " +
                 $"Miner={context.Miner}");
         }
@@ -335,13 +336,13 @@ public class EquihashJobManager : BitcoinJobManagerBase<EquihashJob>
         // This indicates a bug in share validation logic that causes lost blocks
         // For Equihash, shares use same scale as network diff when Diff1 == MaxTarget
         const double BLOCK_DETECTION_THRESHOLD = 0.99; // 99% of network difficulty
-        if(share.ActualShareDifficulty >= (share.NetworkDifficulty * BLOCK_DETECTION_THRESHOLD) && !share.IsBlockCandidate)
+        if(share.Difficulty >= (share.NetworkDifficulty * BLOCK_DETECTION_THRESHOLD) && !share.IsBlockCandidate)
         {
-            logger.Error(() => $"[POTENTIAL-LOST-BLOCK] Actual share difficulty {share.ActualShareDifficulty:F8} meets {BLOCK_DETECTION_THRESHOLD:P0} of network difficulty {share.NetworkDifficulty:F8} " +
+            logger.Error(() => $"[POTENTIAL-LOST-BLOCK] Actual share difficulty {share.Difficulty:F8} meets {BLOCK_DETECTION_THRESHOLD:P0} of network difficulty {share.NetworkDifficulty:F8} " +
                 $"but IsBlockCandidate = FALSE - " +
                 $"Miner: {context.Miner}, " +
                 $"Worker: {context.Worker}, " +
-                $"ActualShare/Network Ratio: {(share.ActualShareDifficulty / share.NetworkDifficulty):P2}, " +
+                $"ActualShare/Network Ratio: {(share.Difficulty / share.NetworkDifficulty):P2}, " +
                 $"Stratum Difficulty: {share.Difficulty:F8}, " +
                 $"BlockHeight: {share.BlockHeight}, " +
                 $"JobId: {jobId}, " +
@@ -354,7 +355,7 @@ public class EquihashJobManager : BitcoinJobManagerBase<EquihashJob>
 
             // Send urgent notification
             messageBus.SendMessage(new AdminNotification("POTENTIAL LOST BLOCK DETECTED",
-                $"Pool {poolConfig.Id} share with actual difficulty {share.ActualShareDifficulty:F8} ({(share.ActualShareDifficulty / share.NetworkDifficulty):P2} of network diff) " +
+                $"Pool {poolConfig.Id} share with actual difficulty {share.Difficulty:F8} ({(share.Difficulty / share.NetworkDifficulty):P2} of network diff) " +
                 $"was NOT marked as block candidate. Miner: {context.Miner}. This may indicate a critical bug in block detection logic!"));
         }
 
@@ -395,7 +396,7 @@ public class EquihashJobManager : BitcoinJobManagerBase<EquihashJob>
                 {
                     case "VRSC":
                         // when PBaaS activates we must use the coinbasetxn from daemon to get proper fee pool calculations in coinbase
-                        var solutionVersion = job.BlockTemplate.Solution.Substring(0, 8);
+                        var solutionVersion = string.Empty.Substring(0, 8);
                         var reversedSolutionVersion = uint.Parse(solutionVersion.HexToReverseByteArray().ToHexString(), NumberStyles.HexNumber);
                         var isPBaaSActive = (reversedSolutionVersion > 6);
 

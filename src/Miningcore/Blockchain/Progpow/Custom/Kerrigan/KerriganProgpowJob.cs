@@ -10,11 +10,7 @@ using Transaction = NBitcoin.Transaction;
 namespace Miningcore.Blockchain.Progpow.Custom.Kerrigan;
 
 /// <summary>
-/// Kerrigan KawPoW job. Kerrigan is a Dash-fork with KawPoW as one of its PoW algorithms.
-/// Key differences from standard KawPoW (Ravencoin):
-/// - Header nonce field is always 0 (height is in a separate nHeight field)
-/// - Block serialization inserts nHeight (uint32 LE) between header and nNonce64
-/// - Uses daemon's pre-built coinbasetxn (includes pool payout + all treasury outputs)
+/// Kerrigan KawPoW job. Uses daemon-built coinbasetxn and Kerrigan-specific block serialization.
 /// </summary>
 public class KerriganProgpowJob : ProgpowJob
 {
@@ -23,22 +19,23 @@ public class KerriganProgpowJob : ProgpowJob
 
     protected override void BuildCoinbase()
     {
-        // Try to use daemon's pre-built coinbasetxn (via rpcalgoport + pooladdress GBT param).
-        // This includes all required treasury outputs (AI 40%, MN 20%, dev 15%, founders 5%).
         string coinbasetxnHex = null;
 
         if(BlockTemplate.Extra != null)
         {
-            // Try SafeExtensionDataAs first
             coinbasetxnHex = BlockTemplate.Extra.SafeExtensionDataAs<string>("coinbasetxn", "data");
 
-            // Fallback: access directly if SafeExtensionDataAs returned null
             if(string.IsNullOrEmpty(coinbasetxnHex) && BlockTemplate.Extra.ContainsKey("coinbasetxn"))
             {
                 var cbtxn = BlockTemplate.Extra["coinbasetxn"];
-                logger.Info(() => $"coinbasetxn type: {cbtxn?.GetType().Name}, value preview: {cbtxn?.ToString()?[..Math.Min(100, cbtxn?.ToString()?.Length ?? 0)]}");
+                var preview = cbtxn?.ToString();
+                var previewText = string.IsNullOrEmpty(preview)
+                    ? preview
+                    : preview.Substring(0, Math.Min(100, preview.Length));
 
-                if(cbtxn is Newtonsoft.Json.Linq.JObject jo)
+                logger.Info(() => $"coinbasetxn type: {cbtxn?.GetType().Name}, value preview: {previewText}");
+
+                if(cbtxn is JObject jo)
                     coinbasetxnHex = jo["data"]?.ToString();
                 else if(cbtxn is IDictionary<string, object> dict && dict.ContainsKey("data"))
                     coinbasetxnHex = dict["data"]?.ToString();
@@ -51,8 +48,6 @@ public class KerriganProgpowJob : ProgpowJob
             coinbaseFinal = Array.Empty<byte>();
             useDaemonCoinbase = true;
 
-            // Use coinbasevalue_miner (pool share) instead of coinbasevalue (total block reward)
-            // Fallback to CoinbaseValue for older daemon versions
             var minerReward = BlockTemplate.Extra?.SafeExtensionDataAs<long>("coinbasevalue_miner") ?? 0;
             rewardToPool = new Money(minerReward > 0 ? minerReward : BlockTemplate.CoinbaseValue, MoneyUnit.Satoshi);
 
@@ -69,7 +64,7 @@ public class KerriganProgpowJob : ProgpowJob
     protected override byte[] SerializeCoinbase(string extraNonce1)
     {
         if(useDaemonCoinbase)
-            return coinbaseInitial; // Complete coinbase from daemon, no extranonce needed
+            return coinbaseInitial;
 
         return base.SerializeCoinbase(extraNonce1);
     }
@@ -88,7 +83,7 @@ public class KerriganProgpowJob : ProgpowJob
             HashPrevBlock = uint256.Parse(BlockTemplate.PreviousBlockhash),
             HashMerkleRoot = new uint256(merkleRoot),
             BlockTime = DateTimeOffset.FromUnixTimeSeconds(BlockTemplate.CurTime),
-            Nonce = 0 // Kerrigan KawPoW: nNonce=0; height is in separate nHeight field
+            Nonce = 0
         };
 
         return blockHeader.ToBytes();
@@ -101,20 +96,19 @@ public class KerriganProgpowJob : ProgpowJob
 
         using var stream = new MemoryStream();
 
-        stream.Write(header, 0, header.Length);          // 80-byte header
+        stream.Write(header, 0, header.Length);
 
-        // Kerrigan KawPoW: nHeight (uint32 LE) between header and nNonce64
         var nHeightBytes = BitConverter.GetBytes((uint) BlockTemplate.Height);
         stream.Write(nHeightBytes, 0, 4);
 
-        var nonceBytes = BitConverter.GetBytes(nonce);   // nNonce64 (uint64 LE)
+        var nonceBytes = BitConverter.GetBytes(nonce);
         stream.Write(nonceBytes, 0, 8);
 
-        stream.Write(mixHash, 0, mixHash.Length);        // mix_hash (32 bytes)
+        stream.Write(mixHash, 0, mixHash.Length);
 
-        WriteCompactSize(stream, transactionCount);      // varint tx count
-        stream.Write(coinbase, 0, coinbase.Length);      // coinbase tx
-        stream.Write(rawTransactionBuffer, 0, rawTransactionBuffer.Length); // remaining txs
+        WriteCompactSize(stream, transactionCount);
+        stream.Write(coinbase, 0, coinbase.Length);
+        stream.Write(rawTransactionBuffer, 0, rawTransactionBuffer.Length);
 
         return stream.ToArray();
     }
@@ -134,6 +128,4 @@ public class KerriganProgpowJob : ProgpowJob
             stream.Write(BitConverter.GetBytes(value), 0, 4);
         }
     }
-
-    // CreateMasternodeOutputs not needed — daemon's coinbasetxn handles all treasury outputs
 }

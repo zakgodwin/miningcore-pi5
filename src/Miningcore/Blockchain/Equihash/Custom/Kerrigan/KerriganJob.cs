@@ -6,10 +6,7 @@ using NLog;
 namespace Miningcore.Blockchain.Equihash.Custom.Kerrigan;
 
 /// <summary>
-/// Kerrigan equihash job. Uses the daemon's pre-built coinbasetxn directly.
-/// The daemon (via rpcalgoport + pooladdress GBT param) builds the coinbase with
-/// all required treasury outputs (AI 40%, MN 20%, dev 15%, founders 5%).
-/// Equihash extranonce is in the block header, not coinbase, so this is safe.
+/// Kerrigan equihash job. Uses daemon-built coinbasetxn.
 /// </summary>
 public class KerriganJob : EquihashJob
 {
@@ -21,7 +18,6 @@ public class KerriganJob : EquihashJob
 
         if(equihashTemplate?.CoinbaseTx?.Data != null)
         {
-            // Use daemon's pre-built coinbase (includes pool payout + all treasury outputs)
             coinbaseInitial = equihashTemplate.CoinbaseTx.Data.HexToByteArray();
             coinbaseInitialHash = new byte[32];
             sha256D.Digest(coinbaseInitial, coinbaseInitialHash);
@@ -33,8 +29,7 @@ public class KerriganJob : EquihashJob
         }
         else
         {
-            // Fallback to parent class coinbase construction
-            logger.Warn(() => $"No coinbasetxn from daemon at height {BlockTemplate.Height} — falling back to stock equihash coinbase");
+            logger.Warn(() => $"No coinbasetxn from daemon at height {BlockTemplate.Height} — fallback");
             base.BuildCoinbase();
         }
     }
@@ -48,11 +43,17 @@ public class KerriganJob : EquihashJob
         {
             var bs = new BitcoinStream(stream, true);
 
-            bs.ReadWrite(header);
-            bs.ReadWrite(solution);
+            stream.Write(header);
+
+            var solutionArr = solution.ToArray();
+            bs.ReadWriteAsVarString(ref solutionArr);
+
             bs.ReadWriteAsVarInt(ref transactionCount);
-            bs.ReadWrite(coinbase);
-            bs.ReadWrite(rawTransactionBuffer);
+
+            var coinbaseArr = coinbase.ToArray();
+            bs.ReadWriteAsVarString(ref coinbaseArr);
+
+            stream.Write(rawTransactionBuffer);
 
             return stream.ToArray();
         }

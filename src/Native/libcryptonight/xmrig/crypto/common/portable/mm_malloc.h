@@ -63,6 +63,20 @@ static __inline__ void __attribute__((__always_inline__)) _mm_free(void *__p)
 }
 #elif defined(_WIN32) && !defined(__GNUC__)
 #   include <malloc.h>
+#elif defined(__aarch64__) || defined(__arm__)
+#   include <stdlib.h>
+
+static inline void* _mm_malloc(size_t size, size_t alignment) {
+    void* ptr = NULL;
+    if (posix_memalign(&ptr, alignment, size) != 0) {
+        return NULL;
+    }
+    return ptr;
+}
+
+static inline void _mm_free(void* ptr) {
+    free(ptr);
+}
 #else
 #   include <mm_malloc.h>
 #endif

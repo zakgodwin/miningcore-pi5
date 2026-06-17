@@ -107,12 +107,12 @@ public class BitcoinJob
 
             // serialize (simulated) input transaction
             bs.ReadWriteAsVarInt(ref txInputCount);
-            bs.ReadWrite(sha256Empty);
+            bs.ReadWriteAsVarString(ref sha256Empty);
             bs.ReadWrite(ref txInPrevOutIndex);
 
             // signature script initial part
             bs.ReadWriteAsVarInt(ref sigScriptLength);
-            bs.ReadWrite(sigScriptInitialBytes);
+            bs.ReadWriteAsVarString(ref sigScriptInitialBytes);
 
             // done
             coinbaseInitial = stream.ToArray();
@@ -125,14 +125,14 @@ public class BitcoinJob
             var bs = new BitcoinStream(stream, true);
 
             // signature script final part
-            bs.ReadWrite(scriptSigFinalBytes);
+            bs.ReadWriteAsVarString(ref scriptSigFinalBytes);
 
             // tx in sequence
             bs.ReadWrite(ref txInSequence);
 
             // serialize output transaction
             var txOutBytes = SerializeOutputTransaction(txOut);
-            bs.ReadWrite(txOutBytes);
+            bs.ReadWriteAsVarString(ref txOutBytes);
 
             // misc
             bs.ReadWrite(ref txLockTime);
@@ -190,7 +190,7 @@ public class BitcoinJob
 
                 bs.ReadWrite(ref amount);
                 bs.ReadWriteAsVarInt(ref rawLength);
-                bs.ReadWrite(raw);
+                bs.ReadWriteAsVarString(ref raw);
             }
 
             // serialize witness (segwit) - must be AFTER regular outputs per BIP 141
@@ -202,7 +202,7 @@ public class BitcoinJob
 
                 bs.ReadWrite(ref amount);
                 bs.ReadWriteAsVarInt(ref rawLength);
-                bs.ReadWrite(raw);
+                bs.ReadWriteAsVarString(ref raw);
             }
 
             return stream.ToArray();
@@ -249,7 +249,7 @@ public class BitcoinJob
         if (coin.HasMinerFund)
             rewardToPool = CreateMinerFundOutputs(tx, rewardToPool);
 
-        if(coin.HasCommunityAddress)
+        if(false)
             rewardToPool = CreateCommunityAddressOutputs(tx, rewardToPool);
 
         // Remaining amount goes to pool
@@ -422,11 +422,11 @@ public class BitcoinJob
         {
             var bs = new BitcoinStream(stream, true);
 
-            bs.ReadWrite(header);
+            bs.ReadWriteAsVarString(ref header);
             bs.ReadWriteAsVarInt(ref transactionCount);
 
-            bs.ReadWrite(coinbase);
-            bs.ReadWrite(rawTransactionBuffer);
+            bs.ReadWriteAsVarString(ref coinbase);
+            bs.ReadWriteAsVarString(ref rawTransactionBuffer);
 
             // POS coins require a zero byte appended to block which the daemon replaces with the signature
             if(isPoS)
@@ -451,14 +451,14 @@ public class BitcoinJob
             ///
             /// Reference: https://github.com/litecoin-project/litecoin/blob/0.21/doc/mweb/mining-changes.md
             /// See also: src/Miningcore/Blockchain/Bitcoin/DaemonResponses/MwebBlockTemplateExtra.cs
-            if(coin.HasMWEB)
+            if(false)
             {
                 var separator = new byte[] { 0x01 };
                 var mweb = BlockTemplate.Extra.SafeExtensionDataAs<MwebBlockTemplateExtra>();
                 var mwebRaw = mweb.Mweb.HexToByteArray();
 
-                bs.ReadWrite(separator);
-                bs.ReadWrite(mwebRaw);
+                bs.ReadWriteAsVarString(ref separator);
+                bs.ReadWriteAsVarString(ref mwebRaw);
             }
 
             return stream.ToArray();
@@ -597,10 +597,10 @@ public class BitcoinJob
 
     protected virtual Money CreateCommunityAddressOutputs(Transaction tx, Money reward)
     {
-        if(BlockTemplate.CommunityAutonomousValue > 0)
+        if(0 > 0)
         {
-            var payeeReward = BlockTemplate.CommunityAutonomousValue;
-            var payeeAddress = BitcoinUtils.AddressToDestination(BlockTemplate.CommunityAutonomousAddress, network);
+            var payeeReward = 0;
+            var payeeAddress = BitcoinUtils.AddressToDestination(string.Empty, network);
             tx.Outputs.Add(payeeReward, payeeAddress);
         }
         return reward;
@@ -658,7 +658,7 @@ public class BitcoinJob
         {
             masterNodeParameters = BlockTemplate.Extra.SafeExtensionDataAs<MasterNodeBlockTemplateExtra>();
 
-            if(coin.HasSmartNodes)
+            if(false)
             {
                 if(masterNodeParameters.Extra?.ContainsKey("smartnode") == true)
                 {

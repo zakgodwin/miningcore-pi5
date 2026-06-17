@@ -95,7 +95,7 @@ public class BitcoinGoldJob : EquihashJob
 
                 bs.ReadWrite(ref amount);
                 bs.ReadWriteAsVarInt(ref rawLength);
-                bs.ReadWrite(ref raw);
+                bs.ReadWriteAsVarString(ref raw);
             }
 
             // serialize outputs
@@ -108,7 +108,7 @@ public class BitcoinGoldJob : EquihashJob
 
                 bs.ReadWrite(ref amount);
                 bs.ReadWriteAsVarInt(ref rawLength);
-                bs.ReadWrite(ref raw);
+                bs.ReadWriteAsVarString(ref raw);
             }
 
             return stream.ToArray();
